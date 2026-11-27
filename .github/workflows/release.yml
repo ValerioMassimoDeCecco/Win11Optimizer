@@ -1,0 +1,45 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Win11Optimizer.exe
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+      - name: Run self-tests and CLI dry-run
+        shell: powershell
+        run: |
+          .\Win11Optimizer.exe --self-test | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\Win11Optimizer.exe --dry-run --all | Out-String
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA256
+        shell: powershell
+        run: |
+          $hash = (Get-FileHash .\Win11Optimizer.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash *Win11Optimizer.exe" | Out-File -Encoding ascii .\Win11Optimizer.exe.sha256
+          Get-Content .\Win11Optimizer.exe.sha256
+
+      - name: Upload Release Assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Win11Optimizer.exe
+            Win11Optimizer.exe.config
+            Win11Optimizer.exe.sha256

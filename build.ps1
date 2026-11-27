@@ -22,16 +22,17 @@ $argsList = @(
     '/reference:System.Core.dll',
     '/reference:System.Drawing.dll',
     '/reference:System.Management.dll',
+    '/reference:System.Runtime.Serialization.dll',
     '/reference:System.ServiceProcess.dll',
     '/reference:System.Windows.Forms.dll',
     (Join-Path $root 'Program.cs'),
     (Join-Path $root 'HardwareProbe.cs'),
     (Join-Path $root 'OptimizerEngine.cs'),
-    (Join-Path $root 'MainForm.cs')
+    (Join-Path $root 'MainForm.cs'),
+    (Join-Path $root 'SelfTest.cs')
 )
 
 & $csc @argsList
-
 if ($LASTEXITCODE -ne 0) {
     throw "Compilazione fallita con codice $LASTEXITCODE"
 }

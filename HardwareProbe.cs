@@ -18,10 +18,32 @@ namespace Win11Optimizer
         public bool IsSystemDriveSsd { get; set; }
         public bool HasBattery { get; set; }
         public bool IsAdmin { get; set; }
+        public string InteractiveUserSid { get; set; }
+    }
+
+    public sealed class HardwareTuningPlan
+    {
+        public bool EnablePagingExecutiveOff { get; set; }
+        public bool EnableHighNtfsMemory { get; set; }
+        public bool DisableSysMainAndRunTrim { get; set; }
+        public int DcProcessorMinPercent { get; set; }
+        public int DcEpp { get; set; }
     }
 
     public static class HardwareProbe
     {
+        public static HardwareTuningPlan DecideTuningPlan(double ramGb, bool isSsd, bool hasBattery)
+        {
+            return new HardwareTuningPlan
+            {
+                EnablePagingExecutiveOff = ramGb >= 7.5,
+                EnableHighNtfsMemory = ramGb >= 7.5,
+                DisableSysMainAndRunTrim = isSsd,
+                DcProcessorMinPercent = hasBattery ? 5 : 100,
+                DcEpp = hasBattery ? 20 : 0
+            };
+        }
+
         public static HardwareProfile Detect()
         {
             var profile = new HardwareProfile
@@ -36,7 +58,8 @@ namespace Win11Optimizer
                 SystemDrive = (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").TrimEnd('\\'),
                 IsSystemDriveSsd = true,
                 HasBattery = false,
-                IsAdmin = IsCurrentProcessAdmin()
+                IsAdmin = IsCurrentProcessAdmin(),
+                InteractiveUserSid = DetectInteractiveUserSid()
             };
 
             try
@@ -103,6 +126,38 @@ namespace Win11Optimizer
 
             profile.IsSystemDriveSsd = DetectSystemDriveIsSsd(profile.SystemDrive);
             return profile;
+        }
+
+        private static string DetectInteractiveUserSid()
+        {
+            // When elevated via UAC as another admin, HKCU points to that admin instead of the logged-in desktop user.
+            try
+            {
+                using (var searcher = new ManagementObjectSearcher("SELECT ProcessId FROM Win32_Process WHERE Name = 'explorer.exe'"))
+                {
+                    foreach (ManagementObject proc in searcher.Get())
+                    {
+                        object[] outParams = new object[1];
+                        uint res = Convert.ToUInt32(proc.InvokeMethod("GetOwnerSid", outParams));
+                        if (res == 0 && outParams[0] != null)
+                        {
+                            string sid = outParams[0].ToString();
+                            if (!string.IsNullOrEmpty(sid)) return sid;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                using (WindowsIdentity id = WindowsIdentity.GetCurrent())
+                {
+                    if (id.User != null) return id.User.Value;
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static bool DetectSystemDriveIsSsd(string systemDrive)

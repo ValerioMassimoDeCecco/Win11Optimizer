@@ -1,4 +1,7 @@
 *.log
 *.user
 *.suo
+*.exe
+*.exe.config
+*.sha256
 Win11Optimizer_*.txt
